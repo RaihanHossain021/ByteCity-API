@@ -12,7 +12,7 @@ def test_settings_defaults_and_overrides():
     assert "secret" not in repr(settings)
 
 
-@pytest.mark.parametrize("env", [{"PORT": "0"}, {"PORT": "65536"}, {"PORT": "bad"}, {"COMPILE_TIMEOUT_S": "0"}, {"COMPILE_TIMEOUT_S": "nan"}, {"COMPILE_TIMEOUT_S": "inf"}])
+@pytest.mark.parametrize("env", [{"PORT": "0"}, {"PORT": "65536"}, {"PORT": "bad"}, {"COMPILE_TIMEOUT_S": "0"}, {"COMPILE_TIMEOUT_S": "nan"}, {"COMPILE_TIMEOUT_S": "inf"}, {"COMPILE_TIMEOUT_S": "7.1"}])
 def test_invalid_config_fails_at_startup(env):
     with pytest.raises(ValueError):
         Settings.from_env(env)

@@ -8,7 +8,7 @@ GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 class LLMClient:
     def __init__(self, settings):
         self.settings = settings
-        self.client = httpx.AsyncClient(timeout=settings.compile_timeout_s)
+        self.client = httpx.AsyncClient(timeout=settings.compile_timeout_s, limits=httpx.Limits(keepalive_expiry=60))
 
     async def __call__(self, text):
         settings = self.settings

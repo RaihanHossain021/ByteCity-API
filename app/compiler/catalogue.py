@@ -33,11 +33,13 @@ REASONS = {"ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM", "CARD
 DECISIONS = {"APPROVE", "HOLD", "DECLINE"}
 
 def catalogue():
+    columns = ["measure", "of", "event_types", "filter", "group_by", "window_minutes", "includes_current"]
     return {
         "events": FIELDS,
         "event_fields": {"event."+k: v for k,v in EVENT_MEANINGS.items()},
         "builtins": BUILTIN_MEANINGS,
-        "features": {name: spec.descriptor() for name,spec in FEATURES.items()},
+        "feature_columns": ["keyword"] + columns,
+        "features": [[name] + [spec.descriptor()[column] for column in columns] for name,spec in FEATURES.items()],
         "enums": {k: sorted(v) for k,v in ENUMS.items()},
         "reasons": sorted(REASONS),
     }

@@ -94,12 +94,51 @@ async def burst(client, prefix):
         failures.append("Duplicate did not replay the stored response")
     return failures,[elapsed for _,elapsed in results]
 
-async def verify(url, skip_night0=False):
+async def cold_compile(client, prefix):
+    night=json.loads((ROOT/"nights/night0.json").read_text(encoding="utf-8"))
+    failures=[]
+    threshold=7000 + int(uuid.uuid4().hex[:4],16) % 1000
+    texts=[
+        f"If the amount is at least {threshold} Taka, decline it as card testing, and don't check any further rules.",
+        f"Decline it as card testing when the amount is {threshold} Taka or more, and don't check any further rules.",
+        f"If the amount is more than {threshold-1} Taka, decline it as card testing, and don't check any further rules.",
+    ]
+    for i,text in enumerate(texts):
+        sid=prefix+"-cold-"+str(i)
+        start=deepcopy(night["deliveries"][0]["event"])
+        start["session_id"]=sid
+        start["config"]["accounts"][0]["balance"]=10000
+        start["config"]["rules"]["rules"]=[{"id":"COLD","priority":1,"enabled":True,"text":text}]
+        response=await client.post("/decide",json=start)
+        if response.status_code != 200 or response.json().get("decision") != "ACK":
+            failures.append(f"Cold compiler case {i+1}: SESSION_START returned {response.status_code}")
+            continue
+        for seq,amount,decision in [(2,1,"APPROVE"),(3,threshold,"DECLINE")]:
+            event=deepcopy(night["deliveries"][5]["event"])
+            ts=(datetime.fromisoformat(event["ts"])+timedelta(seconds=seq)).isoformat()
+            event.update(session_id=sid,seq=seq,amount=amount,ts=ts,received_at=ts)
+            response=await client.post("/decide",json=event)
+            expected={"decision":decision,"reason_codes":["NONE" if seq==2 else "CARD_TESTING"],
+                      "matched_rules":[] if seq==2 else ["COLD"],"actions":[],"balance_after":9999,"facts":{}}
+            actual=response.json()
+            actual={k:v for k,v in actual.items() if k != "explanation"}
+            if response.status_code != 200 or not strict_equal(actual,expected):
+                failures.append(f"Cold compiler case {i+1}: wrong decision at seq {seq}")
+    return failures
+
+
+async def verify(url, skip_night0=False, cold_compiler=False):
     prefix="verify-"+uuid.uuid4().hex[:12]
     failures=[]
     async with httpx.AsyncClient(base_url=url.rstrip("/"),timeout=8,limits=httpx.Limits(max_connections=100,max_keepalive_connections=100)) as client:
         await ready(client)
         print("Health: PASS",flush=True)
+        if cold_compiler:
+            diffs=await cold_compile(client,prefix)
+            failures.extend(diffs)
+            print(f"Cold compiler: 3 fresh rule texts, {len(diffs)} diffs",flush=True)
+            for diff in diffs:
+                print(diff,flush=True)
         fixtures=sorted((ROOT/"nights").glob("custom_*.json"))
         if not skip_night0:
             fixtures.insert(0,ROOT/"nights/night0.json")
@@ -124,9 +163,10 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url",default="http://127.0.0.1:8000")
     parser.add_argument("--skip-night0",action="store_true")
+    parser.add_argument("--cold-compiler",action="store_true",help="Also test uncached rule texts and boundary decisions")
     args=parser.parse_args()
     try:
-        return asyncio.run(verify(args.url,args.skip_night0))
+        return asyncio.run(verify(args.url,args.skip_night0,args.cold_compiler))
     except (httpx.RequestError,RuntimeError) as exc:
         print(f"Verification failed: {type(exc).__name__}")
         return 1

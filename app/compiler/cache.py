@@ -13,7 +13,7 @@ class CompilationFailed(Exception):
     pass
 
 class Compiler:
-    def __init__(self, translate, timeout=6):
+    def __init__(self, translate, timeout=7):
         self.translate = translate
         self.timeout = timeout
         self.cache = {}
