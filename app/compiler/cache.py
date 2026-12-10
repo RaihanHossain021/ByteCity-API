@@ -36,33 +36,16 @@ class Compiler:
             return None, failure
 
     async def _translate(self, text):
-        tasks = []
         try:
             async with asyncio.timeout(self.timeout):
-                first = asyncio.create_task(self._attempt(text))
-                tasks.append(first)
-                done, _ = await asyncio.wait([first], timeout=min(2.0, self.timeout / 2))
-                if done and first.result()[0] is not None:
-                    return first.result()
-                # Retry invalid output, or hedge a slow request within the same budget.
-                second = asyncio.create_task(self._attempt(text))
-                tasks.append(second)
-                pending = set(tasks)
-                failure = "CompilationFailed"
-                while pending:
-                    done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
-                    for task in done:
-                        result, failure = task.result()
-                        if result is not None:
-                            return result, None
-                return None, failure
+                result, failure = await self._attempt(text)
+                if result is not None or failure in {"HTTPStatusError_429", "HTTPStatusError_401", "HTTPStatusError_403"}:
+                    return result, failure
+                # Retry a failed translation inside the original budget. Parallel
+                # copies of a slow generation consume the same provider quota.
+                return await self._attempt(text)
         except Exception as exc:
             return None, type(exc).__name__
-        finally:
-            for task in tasks:
-                if not task.done():
-                    task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _cached(self, text):
         key = hashlib.sha256(text.encode("utf-8")).hexdigest()

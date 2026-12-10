@@ -38,7 +38,7 @@ def create_app(settings=None, compiler=None):
             if translator is not None:
                 await translator.close()
 
-    application = FastAPI(title="Night Watch",version="0.3.0",lifespan=lifespan)
+    application = FastAPI(title="Night Watch",version="0.3.1",lifespan=lifespan)
     application.state.settings = settings
     application.state.sessions = sessions
     application.state.compiler = compiler

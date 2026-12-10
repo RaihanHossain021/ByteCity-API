@@ -97,17 +97,19 @@ async def burst(client, prefix):
 async def cold_compile(client, prefix):
     night=json.loads((ROOT/"nights/night0.json").read_text(encoding="utf-8"))
     failures=[]
-    threshold=7000 + int(uuid.uuid4().hex[:4],16) % 1000
+    threshold=7000 + int(uuid.uuid4().hex[:8],16) % 1000000000
+    opening_balance=threshold + 3000
     texts=[
         f"If the amount is at least {threshold} Taka, decline it as card testing, and don't check any further rules.",
         f"Decline it as card testing when the amount is {threshold} Taka or more, and don't check any further rules.",
         f"If the amount is more than {threshold-1} Taka, decline it as card testing, and don't check any further rules.",
+        f"If this payment is for a sum of at least {threshold} Taka, decline it as card testing, and don't check any further rules.",
     ]
     for i,text in enumerate(texts):
         sid=prefix+"-cold-"+str(i)
         start=deepcopy(night["deliveries"][0]["event"])
         start["session_id"]=sid
-        start["config"]["accounts"][0]["balance"]=10000
+        start["config"]["accounts"][0]["balance"]=opening_balance
         start["config"]["rules"]["rules"]=[{"id":"COLD","priority":1,"enabled":True,"text":text}]
         response=await client.post("/decide",json=start)
         if response.status_code != 200 or response.json().get("decision") != "ACK":
@@ -119,7 +121,7 @@ async def cold_compile(client, prefix):
             event.update(session_id=sid,seq=seq,amount=amount,ts=ts,received_at=ts)
             response=await client.post("/decide",json=event)
             expected={"decision":decision,"reason_codes":["NONE" if seq==2 else "CARD_TESTING"],
-                      "matched_rules":[] if seq==2 else ["COLD"],"actions":[],"balance_after":9999,"facts":{}}
+                      "matched_rules":[] if seq==2 else ["COLD"],"actions":[],"balance_after":opening_balance-1,"facts":{}}
             actual=response.json()
             actual={k:v for k,v in actual.items() if k != "explanation"}
             if response.status_code != 200 or not strict_equal(actual,expected):
@@ -136,7 +138,7 @@ async def verify(url, skip_night0=False, cold_compiler=False):
         if cold_compiler:
             diffs=await cold_compile(client,prefix)
             failures.extend(diffs)
-            print(f"Cold compiler: 3 fresh rule texts, {len(diffs)} diffs",flush=True)
+            print(f"Cold compiler: 4 fresh rule texts (including Gemini fallback), {len(diffs)} diffs",flush=True)
             for diff in diffs:
                 print(diff,flush=True)
         fixtures=sorted((ROOT/"nights").glob("custom_*.json"))

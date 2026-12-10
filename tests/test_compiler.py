@@ -1,6 +1,7 @@
 import asyncio
 from copy import deepcopy
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -31,6 +32,16 @@ def test_exact_descriptor_resolution():
     assert resolve({"feature": descriptor, "op": "gte", "value": 1})["fact"].startswith("unknown.")
     descriptor["window_minutes"] = True
     assert resolve({"feature": descriptor, "op": "gte", "value": 1})["fact"].startswith("unknown.")
+
+
+async def test_official_rules_compile_with_no_network_or_credentials():
+    client = LLMClient(Settings())
+    try:
+        cases = json.loads(Path(__file__).with_name("paraphrases.json").read_text(encoding="utf-8"))
+        for case in cases[:3]:
+            assert check(await client(case["text"])) == case["expected"]
+    finally:
+        await client.close()
 
 
 @pytest.mark.parametrize("mutation", ["bool_number", "bad_freeze", "bad_reason", "bad_stop", "bad_list", "extra_field", "bad_group"])
@@ -102,24 +113,18 @@ async def test_compilation_timeout_and_recovery():
         await compiler.close()
 
 
-async def test_slow_compilation_is_hedged_within_total_budget():
+async def test_slow_compilation_uses_only_one_provider_request():
     calls = 0
-    cancelled = False
     async def translate(text):
-        nonlocal calls, cancelled
+        nonlocal calls
         calls += 1
-        if calls == 1:
-            try:
-                await asyncio.sleep(1)
-            except asyncio.CancelledError:
-                cancelled = True
-                raise
+        await asyncio.sleep(.07)
         return ast()
     compiler = Compiler(translate, timeout=.1)
     try:
         result = await compiler.compile_ruleset(rules())
         assert result["rules"][0]["then"]["decision"] == "DECLINE"
-        assert calls == 2 and cancelled
+        assert calls == 1
     finally:
         await compiler.close()
 
@@ -153,5 +158,37 @@ async def test_gemini_request_contract():
     client.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     try:
         assert await client("a rule") == ast()
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize(("text", "when"), [
+    ("If the amount is no more than 314 Taka, then hold it as mule activity, and keep checking the rest.",
+     {"fact": "event.amount", "op": "lte", "value": 314}),
+    ("Hold it as mule activity when both the amount is at least 91 and the merchant country equals \"BD\", and keep checking the rest.",
+     None),  # Quoted compound clauses go through the provider.
+    ("If the amount equals the string \"314\", hold it as mule activity, and keep checking the rest.",
+     {"fact": "event.amount", "op": "eq", "value": "314"}),
+    ("If either the amount is less than 7 or the available account balance is more than 105, hold it as mule activity, and keep checking the rest.",
+     {"any": [{"fact": "event.amount", "op": "lt", "value": 7}, {"fact": "account.balance", "op": "gt", "value": 105}]}),
+    ("If the memo even vaguely suggests a risk, hold it as mule activity, and keep checking the rest.", None),
+])
+async def test_uncached_rule_routes_only_unrecognized_conditions_to_provider(text, when):
+    calls = []
+    fallback = {"fact": "unknown.feature", "op": "eq", "value": True}
+    async def handler(request):
+        messages = json.loads(request.content)["messages"]
+        calls.append(json.loads(messages[1]["content"]))
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(fallback)}}]})
+    client = LLMClient(Settings(llm_api_key="test", llm_model="test"))
+    await client.client.aclose()
+    client.client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        compiled = check(await client(text))
+        assert compiled == {"when": when or fallback, "then": {"decision": "HOLD", "reason": "MULE_ACTIVITY", "freeze": False}, "stop": False}
+        if when is None:
+            assert len(calls) == 1 and "condition_text" in calls[0]
+        else:
+            assert calls == []
     finally:
         await client.close()

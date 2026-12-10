@@ -19,5 +19,5 @@ async def test_cold_verifier_checks_compilation_and_boundary_decisions(broken):
     app=create_app(compiler=Compiler(translate))
     async with app.router.lifespan_context(app),httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
         failures=await cold_compile(client,"test-cold")
-    assert len(calls) == 3
-    assert len(failures) == (3 if broken else 0)
+    assert len(calls) == 4
+    assert len(failures) == (4 if broken else 0)

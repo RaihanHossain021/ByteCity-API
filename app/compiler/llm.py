@@ -2,6 +2,7 @@
 import json
 import httpx
 from app.compiler.prompt import system_prompt
+from app.compiler.spoken import local_condition, split_rule
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
@@ -11,6 +12,16 @@ class LLMClient:
         self.client = httpx.AsyncClient(timeout=settings.compile_timeout_s, limits=httpx.Limits(keepalive_expiry=60))
 
     async def __call__(self, text):
+        parts = split_rule(text)
+        if parts:
+            words, outcome, stop = parts
+            condition = local_condition(words)
+            if condition is None:
+                condition = await self._request("condition_text", words)
+            return {"when": condition, "then": outcome, "stop": stop}
+        return await self._request("rule_text", text)
+
+    async def _request(self, field, text):
         settings = self.settings
         if not settings.llm_api_key or not settings.llm_model:
             raise ValueError("LLM_MODEL and LLM_API_KEY must be configured")
@@ -19,8 +30,8 @@ class LLMClient:
             "model": settings.llm_model,
             "temperature": 0,
             "response_format": {"type": "json_object"},
-            "messages": [{"role": "system", "content": system_prompt()},
-                         {"role": "user", "content": json.dumps({"rule_text": text}, ensure_ascii=False)}],
+            "messages": [{"role": "system", "content": system_prompt(condition_only=field == "condition_text")},
+                         {"role": "user", "content": json.dumps({field: text}, ensure_ascii=False)}],
         }
         default_effort = "minimal" if "flash-lite" in settings.llm_model and not settings.llm_model.startswith("gemini-2.5") else "low"
         effort = settings.llm_reasoning_effort or (default_effort if settings.llm_provider == "gemini" else "")

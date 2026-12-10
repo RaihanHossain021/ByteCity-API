@@ -37,9 +37,9 @@ python scripts/verify.py --url https://bytecity-api.onrender.com --cold-compiler
 ```
 
 The verifier uses fresh session IDs and reports differences with a nonzero exit
-code on failure. Gemini availability is required for English-rule compilation;
-provider timeouts can return `422 {"error":"COMPILATION_FAILED"}` even while
-`/health` is healthy. Intermittent compilation failures remain a known limitation.
+code on failure. Recognized rule wording compiles locally, including on first use.
+The cold check also exercises fresh wording that requires Gemini. If the provider
+misses the compilation deadline, that ruleset returns HTTP 422.
 
 Byte City Bank's real-time rule engine for the **RUET CSE Fest 2K27 Byte City AI Hackathon (Mission 01: Night Watch)**.
 
@@ -120,14 +120,14 @@ POST /decide
   │               money out → frozen? → funds? → rule engine → hold capacity → freeze → apply
   └─ rule engine  compiled AST, strict JSON typing, priority/id order, stop flags
        ├─ facts      8 built-in facts + 49 table-driven features over the night's history
-       └─ compiler   English rule → LLM → AST (feature descriptors resolved in code) → cached
+       └─ compiler   English rule → local parser or Gemini → validated AST → cache
 ```
 
 Key design choices:
 
 - **Single process, single worker, in-memory state.** Each night has its own `asyncio.Lock`; nights never share state.
 - **Raw-body validation.** FastAPI's automatic 422 is bypassed; 422 is reserved for `COMPILATION_FAILED`.
-- **LLM compiler with descriptors.** The model describes *what a feature counts* (types, key, window, filter, whether the current event counts); code maps that description to the exact keyword. Anything undefined becomes a missing fact, as the rule language requires.
+- **English-rule compiler.** Complete clauses with recognized wording compile locally. For other conditions Gemini matches the wording against the feature catalogue. When the outcome can be read locally, Gemini translates only the condition.
 - **Compile cache.** Rules are cached by `sha256(text)`, so the same text always compiles identically across nights and duplicates.
 - **Table-driven features.** Every feature is one config row computed by one generic function.
 
