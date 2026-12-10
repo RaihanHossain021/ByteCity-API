@@ -12,3 +12,4 @@ DEPLOYMENT.md
 .coverage
 .coverage.*
 htmlcov/
+MANUAL_TEST_GUIDE.txt
