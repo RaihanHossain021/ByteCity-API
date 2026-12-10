@@ -12,6 +12,34 @@ import httpx
 GRADED_FIELDS = {"decision", "reason_codes", "matched_rules", "actions", "balance_after", "facts", "error", "status"}
 
 
+def normalize_fixture(data):
+    """Adapt official Night 0 status/body and wave metadata to local deliveries."""
+    if not isinstance(data, dict) or not isinstance(data.get("deliveries"), list):
+        return data
+    deliveries = data["deliveries"]
+    if not deliveries or not all(isinstance(d, dict) and "status" in d and "body" in d for d in deliveries):
+        return data
+    result, consumed = [], set()
+    def adapt(delivery):
+        return {"event": delivery["event"], "expected": {"status": delivery["status"], "body": delivery["body"]}}
+    for index, delivery in enumerate(deliveries):
+        if index in consumed:
+            continue
+        if delivery.get("wave", "seq") == "seq":
+            result.append(adapt(delivery))
+            continue
+        block = delivery.get("block")
+        group = [(i,d) for i,d in enumerate(deliveries) if d.get("block") == block and d.get("wave", "seq") != "seq"]
+        metadata = data.get("waves", [])
+        order = metadata[block].get("order", []) if type(block) is int and 0 <= block < len(metadata) else []
+        if order:
+            positions = {seq:i for i,seq in enumerate(order)}
+            group.sort(key=lambda item:positions.get(item[1]["event"]["seq"], len(order)))
+        result.append([adapt(d) for _,d in group])
+        consumed.update(i for i,_ in group)
+    return {"deliveries":result}
+
+
 def strict_equal(left: Any, right: Any) -> bool:
     if type(left) is not type(right):
         return False
@@ -51,7 +79,7 @@ def validate_deliveries(data: Any) -> list[list[dict]]:
 
 
 async def replay(data: Any, client: httpx.AsyncClient) -> tuple[int, list[str]]:
-    waves = validate_deliveries(data)  # Validate the whole fixture before sending anything.
+    waves = validate_deliveries(normalize_fixture(data))
     failures: list[str] = []
     count = 0
 

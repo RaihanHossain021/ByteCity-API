@@ -78,6 +78,18 @@ async def test_disabled_rules_are_not_compiled():
     assert (await Compiler(translate).compile_ruleset(value))["rules"] == []
 
 
+async def test_omitted_freeze_in_published_hold_shape_defaults_false():
+    async def translate(text):
+        value = ast()
+        value["then"] = {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER"}
+        return value
+    compiler = Compiler(translate)
+    try:
+        assert (await compiler.compile_ruleset(rules()))["rules"][0]["then"]["freeze"] is False
+    finally:
+        await compiler.close()
+
+
 async def test_compilation_timeout_and_recovery():
     async def translate(text):
         await asyncio.sleep(.1)
@@ -86,6 +98,28 @@ async def test_compilation_timeout_and_recovery():
     try:
         with pytest.raises(CompilationFailed):
             await compiler.compile_ruleset(rules())
+    finally:
+        await compiler.close()
+
+
+async def test_slow_compilation_is_hedged_within_total_budget():
+    calls = 0
+    cancelled = False
+    async def translate(text):
+        nonlocal calls, cancelled
+        calls += 1
+        if calls == 1:
+            try:
+                await asyncio.sleep(1)
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+        return ast()
+    compiler = Compiler(translate, timeout=.1)
+    try:
+        result = await compiler.compile_ruleset(rules())
+        assert result["rules"][0]["then"]["decision"] == "DECLINE"
+        assert calls == 2 and cancelled
     finally:
         await compiler.close()
 

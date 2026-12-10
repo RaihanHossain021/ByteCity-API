@@ -45,5 +45,6 @@ class DefaultOutcome(TypedDict):
 
 
 class Ruleset(TypedDict):
+    version: str
     rules: list[CompiledRule]
     default: DefaultOutcome

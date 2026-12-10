@@ -1,6 +1,8 @@
 """Resolve complete descriptors exactly; undefined features stay missing."""
 import json
 from app.facts.features import FEATURES
+from app.facts.builtins import BUILTINS
+from app.compiler.catalogue import EVENT_MEANINGS
 
 def descriptor_key(descriptor):
     if not isinstance(descriptor, dict):
@@ -29,4 +31,10 @@ def resolve(condition):
             raise ValueError("Invalid feature leaf")
         name = LOOKUP.get(descriptor_key(condition["feature"]), "unknown.feature")
         return {"fact": name, "op": condition["op"], "value": condition["value"]}
+    if "fact" in condition and type(condition["fact"]) is str:
+        name = condition["fact"]
+        if name not in BUILTINS and name not in FEATURES and not name.startswith(("event.", "unknown.")):
+            # Restore an exact event-field path when the model omitted its prefix.
+            name = "event." + name if name in EVENT_MEANINGS else "unknown.feature"
+        return dict(condition, fact=name)
     return condition

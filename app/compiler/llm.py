@@ -22,8 +22,10 @@ class LLMClient:
             "messages": [{"role": "system", "content": system_prompt()},
                          {"role": "user", "content": json.dumps({"rule_text": text}, ensure_ascii=False)}],
         }
-        if settings.llm_reasoning_effort:
-            payload["reasoning_effort"] = settings.llm_reasoning_effort
+        default_effort = "minimal" if "flash-lite" in settings.llm_model and not settings.llm_model.startswith("gemini-2.5") else "low"
+        effort = settings.llm_reasoning_effort or (default_effort if settings.llm_provider == "gemini" else "")
+        if effort:
+            payload["reasoning_effort"] = effort
         response = await self.client.post(base.rstrip("/") + "/chat/completions", json=payload,
                                          headers={"Authorization": "Bearer " + settings.llm_api_key})
         response.raise_for_status()

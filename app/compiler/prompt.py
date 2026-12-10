@@ -13,6 +13,9 @@ Condition = {"all": [conditions]} | {"any": [conditions]} | {"not": condition} |
 For history features copy their FULL descriptor from the catalogue into "feature" rather than guessing a fact name.
 Use "fact" for builtins and current event fields. Undefined facts/features MUST be represented as "unknown.description" and read as missing, never replaced with a nearby known feature.
 Ops: eq, neq, gt, gte, lt, lte, in, not_in, contains_any, is_missing. All leaves have value (null for is_missing).
+Raw payee fields ALWAYS start with event.counterparty (e.g. event.counterparty.first_seen); counterparty.first_seen alone is NOT a built-in.
+Empty conditions are {"all": []} (true) or {"any": []} (false), never booleans, strings or leaf operators.
+An undefined window such as outgoing count for 45 minutes must use fact="unknown.feature", not f.out_count_45m.
 A built-in may already imply the event type: "transfer to a new payee" is just counterparty.is_new eq true, not an extra event.type leaf.
 Literal values are exactly what was spoken. Never compare a field to another field, infer fraud intent, or add conditions.
 Use integer numbers, preserve string case/spacing, and keep every group and negation.

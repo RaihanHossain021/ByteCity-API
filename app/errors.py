@@ -11,7 +11,6 @@ ERROR_STATUS = {
     "STALE_SEQ": 409,
     "COMPILATION_FAILED": 422,
     "INTERNAL_ERROR": 500,
-    "NOT_IMPLEMENTED": 501,  # Phase 0 only; remove when the pipeline is wired.
 }
 
 

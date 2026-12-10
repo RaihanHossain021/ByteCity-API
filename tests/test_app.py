@@ -23,10 +23,10 @@ def test_bad_json_uses_400_instead_of_fastapi_422(client, body):
     assert response.json() == {"error": "MALFORMED_JSON"}
 
 
-def test_decide_reports_unimplemented_instead_of_fake_decision(client):
-    response = client.post("/decide", json={"type": "SESSION_START"})
-    assert response.status_code == 501
-    assert response.json() == {"error": "NOT_IMPLEMENTED"}
+def test_session_start_is_acked_without_llm_when_rules_are_empty(client, start):
+    response = client.post("/decide", json=start)
+    assert response.status_code == 200
+    assert response.json() == {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
 
 
 def test_unexpected_errors_have_safe_envelope(caplog):
