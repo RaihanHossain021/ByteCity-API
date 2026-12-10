@@ -4,39 +4,40 @@ Byte City Bank's real-time rule engine for the **RUET CSE Fest 2K27 Byte City AI
 
 The service receives every event of a simulated banking night, puts the events back in order, keeps each account's ledger, compiles the risk desk's rules from plain English, evaluates them, and answers every event synchronously.
 
-## Current implementation: Phase 0
+## Current implementation
 
-The next implementation layer is now available as independently tested components:
-strict event validation, night state, ordering/idempotency/gap handling, all 49
-history features, built-ins, the evaluator, descriptor resolution, AST checks,
-compile cache, and asynchronous Gemini/OpenAI-compatible compilation. The official
-Night 0 fixture is included in `nights/night0.json`. HTTP pipeline integration is next.
-Compiler transport tests use a mock provider; live translation requires configured
-`LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY`.
+The API implements validation, per-night sequencing and gap timeouts, idempotency,
+all 49 history features, built-in facts, strict rule evaluation, the ledger,
+holds/verdicts, internal transfers, capacity, freezing, and live Gemini compilation.
+The compiler also supports OpenAI-compatible providers through an optional base URL.
+The official Night 0 fixture is included, along with three custom nights.
 
-The repository structure, typed rule interfaces, environment configuration,
-`GET /health`, error envelope, and local replay scaffold are implemented.
-`POST /decide` rejects malformed JSON with 400 and returns
-`501 {"error": "NOT_IMPLEMENTED"}` for JSON objects until Phase 1/2 is wired.
-The remaining module files mark their planned phases; the functionality described
-below is the target architecture, not a completed fraud engine.
-
-The official Night 0 fixture and rule-language specification are not included.
-See `nights/README.md` for the local replay format and that limitation.
+Rule combination defaults to severity order (DECLINE > HOLD > APPROVE), with unique
+non-NONE reasons in evaluation order. These two policies are isolated in
+`app/engine/combine.py` because the published specification does not explicitly
+state the combination policy for multiple non-stopping matches.
+A failed compilation returns 422, consumes its sequence, and preserves the
+previous rules (or the initial default after a failed start).
 
 Quick start from this directory on Windows (Python 3.12+):
 
 ```powershell
+Copy-Item .env.example .env   # only if .env does not already exist
+# Fill in LLM_MODEL and LLM_API_KEY in .env, then:
 .\.venv\Scripts\python.exe -m app
 # In another terminal:
 .\.venv\Scripts\python.exe -m pytest -v
-.\.venv\Scripts\python.exe scripts/replay.py nights/health_smoke.json --url http://127.0.0.1:8000
+.\.venv\Scripts\python.exe scripts/compile_check.py tests/paraphrases.json --interval 5
+.\.venv\Scripts\python.exe scripts/verify.py --url http://127.0.0.1:8000
 ```
 
-Optionally copy `.env.example` to `.env`. `python -m app` loads it and honors
-`PORT`, always with one worker. Health checks require no LLM credentials.
-For hosting, use build command `pip install -r requirements.txt` and start command
-`python -m app`. Public deployment requires a hosting target and has not yet been performed.
+`python -m app` loads `.env` and honors `PORT`, always with one worker.
+Health checks and empty rulesets require no LLM credentials. Keep `.env` out of Git.
+Set `LLM_PROVIDER=gemini`, your exact `LLM_MODEL`, and `LLM_API_KEY` locally and in
+Render. Gemini uses its official OpenAI-compatible endpoint and minimal reasoning
+on newer Flash-Lite models (low on other Gemini models); `LLM_REASONING_EFFORT`
+overrides that. `LLM_BASE_URL` is optional.
+See `DEPLOYMENT.md` for hosting and final verification commands.
 
 ## Endpoints
 
