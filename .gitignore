@@ -8,6 +8,7 @@ __pycache__/
 *.log
 BUILD_PLAN.md
 RECORDING_GUIDE.txt
+DEPLOYMENT.md
 .coverage
 .coverage.*
 htmlcov/
