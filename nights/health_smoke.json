@@ -1,0 +1,6 @@
+{
+  "deliveries": [
+    {"method": "GET", "path": "/health", "expected": {"status": 200, "body": {"status": "ok"}}},
+    {"event": {}, "expected": {"status": 501, "body": {"error": "NOT_IMPLEMENTED"}}}
+  ]
+}
