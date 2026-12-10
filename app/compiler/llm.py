@@ -1,1 +1,36 @@
-"""Phase 1: asynchronous structured LLM compilation with timeout."""
+"""Async JSON compilation through OpenAI-compatible OpenAI or Gemini endpoints."""
+import json
+import httpx
+from app.compiler.prompt import system_prompt
+
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+class LLMClient:
+    def __init__(self, settings):
+        self.settings = settings
+        self.client = httpx.AsyncClient(timeout=settings.compile_timeout_s)
+
+    async def __call__(self, text):
+        settings = self.settings
+        if not settings.llm_api_key or not settings.llm_model:
+            raise ValueError("LLM_MODEL and LLM_API_KEY must be configured")
+        base = settings.llm_base_url or (GEMINI_BASE_URL if settings.llm_provider == "gemini" else "https://api.openai.com/v1/")
+        payload = {
+            "model": settings.llm_model,
+            "temperature": 0,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": system_prompt()},
+                         {"role": "user", "content": json.dumps({"rule_text": text}, ensure_ascii=False)}],
+        }
+        if settings.llm_reasoning_effort:
+            payload["reasoning_effort"] = settings.llm_reasoning_effort
+        response = await self.client.post(base.rstrip("/") + "/chat/completions", json=payload,
+                                         headers={"Authorization": "Bearer " + settings.llm_api_key})
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            raise ValueError("Compiler returned no JSON text")
+        return json.loads(content)
+
+    async def close(self):
+        await self.client.aclose()

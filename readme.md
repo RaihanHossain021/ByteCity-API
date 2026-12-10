@@ -6,6 +6,14 @@ The service receives every event of a simulated banking night, puts the events b
 
 ## Current implementation: Phase 0
 
+The next implementation layer is now available as independently tested components:
+strict event validation, night state, ordering/idempotency/gap handling, all 49
+history features, built-ins, the evaluator, descriptor resolution, AST checks,
+compile cache, and asynchronous Gemini/OpenAI-compatible compilation. The official
+Night 0 fixture is included in `nights/night0.json`. HTTP pipeline integration is next.
+Compiler transport tests use a mock provider; live translation requires configured
+`LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY`.
+
 The repository structure, typed rule interfaces, environment configuration,
 `GET /health`, error envelope, and local replay scaffold are implemented.
 `POST /decide` rejects malformed JSON with 400 and returns

@@ -13,6 +13,8 @@ class Settings:
     llm_model: str = ""
     llm_api_key: str = field(default="", repr=False)
     compile_timeout_s: float = 6.0
+    llm_base_url: str = ""
+    llm_reasoning_effort: str = ""
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -29,4 +31,6 @@ class Settings:
             llm_model=values.get("LLM_MODEL", ""),
             llm_api_key=values.get("LLM_API_KEY", ""),
             compile_timeout_s=timeout,
+            llm_base_url=values.get("LLM_BASE_URL", ""),
+            llm_reasoning_effort=values.get("LLM_REASONING_EFFORT", ""),
         )

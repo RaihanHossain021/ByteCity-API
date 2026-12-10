@@ -19,5 +19,12 @@ def error(code: str) -> tuple[int, dict[str, str]]:
     return ERROR_STATUS[code], {"error": code}
 
 
+class ApiError(Exception):
+    def __init__(self, code: str):
+        self.code = code
+        self.status, self.body = error(code)
+        super().__init__(code)
+
+
 def ack() -> dict:
     return {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}

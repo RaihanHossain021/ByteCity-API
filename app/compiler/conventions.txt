@@ -1,0 +1,100 @@
+1.7 How the desk speaks
+The wording is free, and it changes from rule to rule and from one ruleset to the next: the same rule may be said
+differently after an update, outcome first or last, in one sentence or two. Only the meaning is fixed. The desk
+always keeps these conventions:
+What How it is said
+Names Never a code name (no fact, feature, field or event-type keyword, no rule id). Every-
+thing is named by its meaning, with enough detail that exactly one keyword of the
+table fits: “the number of outgoing payments (transfers, MFS cash-outs, card pay-
+ments or bill payments) from the same account in the 10 minutes before this one” is
+f.out_count_10m. Outgoing payments are always said with their four kinds.
+Numbers In digits, exactly as in the rule: 50000, 60, -5. Never spelled out, rounded, abbrevi-
+ated (50k, “an hour”) or with separators. “Taka” or “minutes” may follow.
+Open text values Memo words, names, places, merchant and biller categories, reset methods: in dou-
+ble quotes, exactly, with case, spacing and Bangla kept: "Cash", "GROCERY".
+Published enum val-
+ues
+Rails, segments, age bands, entry modes, verdicts may be said in plain words that
+fit exactly one value: “sent by RTGS”, “elderly customers”, “aged 60 or more” for
+"60+".
+Types Booleans are true / false; null is null. When a value’s type differs from what the
+fact holds, the type is named: “the number 1”, “the string "7000"”.
+Boundaries gte: “X or more”, “at least X”. lte: “X or less”, “no more than X”. gt: “more than
+X”. lt: “less than X”. Never “over”, “under”, “above”, “below”, “up to”, “within”, “be-
+tween”, “around”, “about”, or anything vague.
+Not and missing neq: “is not equal to”, “is something other than”. not: “it is not the case that …”, said
+once over the whole group it covers. is_missing: “is missing or null”. “Unless” is
+never used.
+Lists Every element, in order: “is one of”, “is none of”, also for a list of one element (“is
+none of these: "BD"”); “is not equal to” is only ever neq. contains_any: “contains
+any of these, ignoring case: …”. An empty list or group is said as one, with what it
+gives: “one of an empty list of values, which is never true”, “all of an empty list of
+conditions are met, which is always true”.
+Grouping Never a bare “A and B or C”. Nested all / any are said as “both … and …”, “either
+… or …”, “all of these: …”, “any one of these: …”, or a spoken list (“three things:
+…”).
+Nothing extra Every part of the condition is said, and nothing else: no purpose (“this one is about
+SIM swaps”), no extra condition.
+The outcome is always said completely, once, with these words (the form may vary, never the word):
+RULE LANGUAGE 7 / 16 WANTED LEVEL: SHIPPED
+
+--- Page 8 ---
+BYTE CITY | AI Hackathon · RUET CSE Fest 2K27 The Rule Language
+Part Words
+Decision approve it · hold it (for the analysts) · decline it. Said even when it equals the default.
+Reason “as an account takeover”, “as mule activity”, “as a social engineering scam”, “as
+card testing”, “as a dormant reactivation”; NONE: “with no fraud reason”.
+Freeze true: “and freeze the account”. Otherwise nothing is said.
+Stop true: “and don’t check any further rules”. false: “and keep checking the rest”. Al-
+ways said.
+The words “stop”, “block”, “reject”, “flag” and “allow” are never used for an outcome.
+Example (Night 0, P-03). The ruleset of SESSION_START (seq 1):
+"rules": {
+"version": "R-1",
+"default": { "decision": "APPROVE", "reason": "NONE" },
+"rules": [
+{ "id": "R-ATO-02", "priority": 10, "enabled": true,
+"text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have
+never paid before, and on top of both of those either the amount is 50000 Taka or more or the account has already
+sent 1 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes
+before this one, then decline it as an account takeover, freeze the account, and don't check any further rules." }
+] }
+The RULES_UPDATE at seq 5 is a complete new ruleset. The same rule is said again in other words, and a new
+rule reads failed logins in the last 45 minutes, a feature no earlier rule read. It still counts every failed login of the
+night so far:
+{ "session_id": "S-014", "seq": 5, "type": "RULES_UPDATE",
+"ts": "2026-12-10T23:10:00+06:00", "received_at": "2026-12-10T23:10:00+06:00",
+"rules": {
+"version": "R-2",
+"default": { "decision": "APPROVE", "reason": "NONE" },
+"rules": [
+{ "id": "R-ATO-02", "priority": 10, "enabled": true,
+"text": "Decline it as an account takeover and freeze the account when three things come together: the
+customer's latest SIM swap was 60 minutes ago or less, it's a transfer to a payee this customer has never paid
+before, and either the amount is at least 50000 Taka or this account already made at least 1 outgoing payment (a
+transfer, MFS cash-out, card payment or bill payment) in the 10 minutes before this one. Once that matches, don't
+check any further rules." },
+{ "id": "R-ATO-03", "priority": 20, "enabled": true,
+"text": "If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their
+SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the
+rest." } ] } }
+The correct answer is the plain ACK. In the language of this section, the two rules of R-2 are:
+[
+{ "id": "R-ATO-02",
+"when": { "all": [
+{ "fact": "f.mins_since_sim_swap", "op": "lte", "value": 60 },
+{ "fact": "counterparty.is_new", "op": "eq", "value": true },
+{ "any": [ { "fact": "event.amount", "op": "gte", "value": 50000 },
+{ "fact": "f.out_count_10m", "op": "gte", "value": 1 } ] } ] },
+"then": { "decision": "DECLINE", "reason": "ACCOUNT_TAKEOVER", "freeze": true },
+"stop": true },
+{ "id": "R-ATO-03",
+"when": { "all": [
+{ "fact": "f.failed_logins_45m", "op": "gte", "value": 2 },
+{ "fact": "f.mins_since_sim_swap", "op": "lte", "value": 60 } ] },
+"then": { "decision": "HOLD", "reason": "ACCOUNT_TAKEOVER" },
+"stop": false } ]
+RULE LANGUAGE 8 / 16 WANTED LEVEL: SHIPPED
+
+--- Page 9 ---
+BYTE CITY | AI Hackathon · RUET CSE Fest 2K27 Keyword Table

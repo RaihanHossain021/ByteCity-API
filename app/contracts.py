@@ -1,7 +1,10 @@
 """Shared interfaces only; implementations belong to subsequent phases."""
 
-from dataclasses import dataclass
-from typing import Any, Protocol
+from dataclasses import dataclass, field
+from typing import Any, Protocol, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.session import SessionState
 
 from app.engine.ast import Condition, Decision, Ruleset
 
@@ -16,7 +19,8 @@ MISSING = Missing()
 @dataclass
 class Context:
     event: dict[str, Any]
-    session: Any  # Replaced by SessionState when Phase 1 is implemented.
+    session: "SessionState"
+    facts: dict[str, Any] = field(default_factory=dict)
 
 
 RuleResult = tuple[Decision, list[str], list[str], bool, dict[str, Any]]
