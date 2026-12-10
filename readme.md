@@ -1,93 +1,125 @@
-# Night Watch — Real-Time Fraud Rule Engine
+﻿# Night Watch
 
-## Judges: how to check the deployed API
+Real-time fraud rule engine for **Mission 01 · Byte City AI Hackathon · RUET CSE Fest 2K27**.
 
-**Base URL:** https://bytecity-api.onrender.com
+Night Watch receives the events of a simulated banking night, restores their sequence, maintains account balances, and evaluates fraud rules written in plain English.
 
-This service exposes an API with no homepage. Opening the base URL at `/`
-returns HTTP 404 with `{"detail":"Not Found"}`; that response is expected.
+## Check the deployed API
 
-1. Open **[GET /health](https://bytecity-api.onrender.com/health)**. A healthy
-   service returns HTTP **200** and `{"status":"ok"}`.
-2. Open **[interactive API documentation](https://bytecity-api.onrender.com/docs)**
-   to inspect the available endpoints.
-3. Send banking events as **POST** requests with a JSON body to
-   `https://bytecity-api.onrender.com/decide`. Opening `/decide` in a browser sends
-   GET and returns **405 Method Not Allowed**. Start each night with a valid
-   `SESSION_START`; its `config.rules` contains the initial English ruleset.
-   `/decide` reads raw JSON, so Swagger does not provide an event-body form;
-   use the replay tool, curl, or another HTTP client to send events.
+| Resource | Address |
+| --- | --- |
+| Base URL | https://bytecity-api.onrender.com |
+| Health check | [GET /health](https://bytecity-api.onrender.com/health) |
+| Interactive documentation | [GET /docs](https://bytecity-api.onrender.com/docs) |
+| Event submission | `POST https://bytecity-api.onrender.com/decide` |
 
-Quick health check:
+> **Opening the base URL returns HTTP 404 with `{"detail":"Not Found"}`.** The service exposes API endpoints. Use `/health` to check availability.
 
-```bash
-curl -i https://bytecity-api.onrender.com/health
-```
+### Judge verification
 
-From a local checkout with dependencies installed, run the official practice night:
+1. Open the health check. Expect HTTP **200** and `{"status":"ok"}`.
+2. Review the interactive documentation for the available endpoints.
+3. Send events as JSON to `POST /decide`, beginning with a valid `SESSION_START`. Its `config.rules` supplies the initial English ruleset.
+
+Opening `/decide` in a browser sends GET and returns HTTP 405. The endpoint reads raw JSON, so Swagger has no event-body form. Use the included replay tool or another HTTP client.
+
+With Python and the project dependencies installed, replay the official practice night.
 
 ```bash
 python scripts/replay.py nights/night0.json --url https://bytecity-api.onrender.com
 ```
 
-For official and custom nights, fresh uncached rules, and concurrent balance checks:
+Run the broader verification suite for official and custom nights, fresh rules, boundary decisions, and concurrent balance checks.
 
 ```bash
 python scripts/verify.py --url https://bytecity-api.onrender.com --cold-compiler
 ```
 
-The verifier uses fresh session IDs and reports differences with a nonzero exit
-code on failure. Recognized rule wording compiles locally, including on first use.
-The cold check also exercises fresh wording that requires Gemini. If the provider
-misses the compilation deadline, that ruleset returns HTTP 422.
+The verifier creates fresh session IDs and exits with a nonzero code if it finds differences.
 
-Byte City Bank's real-time rule engine for the **RUET CSE Fest 2K27 Byte City AI Hackathon (Mission 01: Night Watch)**.
+### Verification status and limitations
 
-The service receives every event of a simulated banking night, puts the events back in order, keeps each account's ledger, compiles the risk desk's rules from plain English, evaluates them, and answers every event synchronously.
+| Check | Latest observed result |
+| --- | --- |
+| Automated tests | 142 passed |
+| Rule paraphrase cases | 14 passed |
+| Deployed fresh-rule checks | Four passed, including Gemini fallback |
+| Official and custom replays | Passed |
+| Concurrent ledger checks | Passed |
+| End-to-end burst p99 | 1.155 s with new connections, 1.524 s with reused connections |
+| One-second p99 target | Unmet on the current free Render service in Oregon |
 
-## Current implementation
+Latency figures are observations from a test run and vary with network and hosting conditions. The deployed checks completed within the eight-second request deadline.
 
-The API implements validation, per-night sequencing and gap timeouts, idempotency,
-all 49 history features, built-in facts, strict rule evaluation, the ledger,
-holds/verdicts, internal transfers, capacity, freezing, and live Gemini compilation.
-The compiler also supports OpenAI-compatible providers through an optional base URL.
-The official Night 0 fixture is included, along with three custom nights.
+Recognized wording compiles locally on first use. Other wording requires Gemini. If compilation exceeds its seven-second budget, the ruleset returns HTTP 422. A healthy `/health` response confirms service availability independently of Gemini.
 
-Rule combination defaults to severity order (DECLINE > HOLD > APPROVE), with unique
-non-NONE reasons in evaluation order. These two policies are isolated in
-`app/engine/combine.py` because the published specification does not explicitly
-state the combination policy for multiple non-stopping matches.
-A failed compilation returns 422, consumes its sequence, and preserves the
-previous rules (or the initial default after a failed start).
+## Features
 
-Quick start from this directory on Windows (Python 3.12+):
+- Strict event validation with explicit error responses.
+- Per-night sequencing, gap timeouts, and idempotent duplicate replay.
+- Eight built-in facts and all 49 published history features.
+- English-rule compilation, validated rule trees, and shared compilation caching.
+- Rule evaluation with strict JSON types, priorities, and stop flags.
+- Account balances, holds, analyst verdicts, internal transfers, capacity limits, and freezing.
+
+The repository includes the official Night 0 fixture and three custom nights covering capacity, ledger behavior, and ordering.
+
+## Local setup
+
+Requires **Python 3.12 or later**. Run commands from the repository directory.
+
+### Windows PowerShell
 
 ```powershell
-Copy-Item .env.example .env   # only if .env does not already exist
-# Fill in LLM_MODEL and LLM_API_KEY in .env, then:
-.\.venv\Scripts\python.exe -m app
-# In another terminal:
-.\.venv\Scripts\python.exe -m pytest -v
-.\.venv\Scripts\python.exe scripts/compile_check.py tests/paraphrases.json --interval 5
-.\.venv\Scripts\python.exe scripts/verify.py --url http://127.0.0.1:8000
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
 ```
 
-`python -m app` loads `.env` and honors `PORT`, always with one worker.
-Health checks and empty rulesets require no LLM credentials. Keep `.env` out of Git.
-Set `LLM_PROVIDER=gemini`, your exact `LLM_MODEL`, and `LLM_API_KEY` locally and in
-Render. Gemini uses its official OpenAI-compatible endpoint and minimal reasoning
-on newer Flash-Lite models (low on other Gemini models); `LLM_REASONING_EFFORT`
-overrides that. `LLM_BASE_URL` is optional.
-See `DEPLOYMENT.md` for hosting and final verification commands.
+If a local `.env` already exists, keep its configured values. Edit `.env` to set `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY`, then start the service.
 
-## Endpoints
+```powershell
+.\.venv\Scripts\python.exe -m app
+```
 
-| Method | Path | Response |
-|---|---|---|
-| `GET` | `/health` | `200 {"status": "ok"}` |
-| `POST` | `/decide` | One event in, one decision out (`200`), or an error (`400` / `409` / `422`) |
+### macOS and Linux
 
-Example response for a money-out event:
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+# Set the LLM values in .env before starting.
+python -m app
+```
+
+Open http://127.0.0.1:8000/health or http://127.0.0.1:8000/docs. The startup command loads `.env`, honors `PORT`, and runs one worker.
+
+### Configuration
+
+| Variable | Purpose | Default or guidance |
+| --- | --- | --- |
+| `PORT` | HTTP listening port | `8000` |
+| `LLM_PROVIDER` | Compilation provider | Set to `gemini` for Gemini |
+| `LLM_MODEL` | Provider model identifier | Set your exact model name |
+| `LLM_API_KEY` | Provider API key | Store in local or hosting environment |
+| `COMPILE_TIMEOUT_S` | Total ruleset compilation budget | `7`, maximum seven seconds |
+| `LLM_BASE_URL` | Optional OpenAI-compatible API base | Leave blank for the standard provider endpoint |
+| `LLM_REASONING_EFFORT` | Optional reasoning override | Leave blank for the model-dependent default |
+
+Gemini uses its official OpenAI-compatible endpoint. The default reasoning effort is minimal for newer Flash-Lite models and low for other Gemini models.
+
+Health checks and empty rulesets require no LLM credentials. Keep `.env` out of Git. The committed `.env.example` provides the configuration template.
+
+## API reference
+
+| Method | Path | Result |
+| --- | --- | --- |
+| GET | `/health` | HTTP 200 with `{"status":"ok"}` |
+| GET | `/docs` | Interactive API documentation |
+| POST | `/decide` | Event response or HTTP 400, 409, or 422 |
+
+### Money-out response
 
 ```json
 {
@@ -96,116 +128,128 @@ Example response for a money-out event:
   "matched_rules": ["R-ATO-03"],
   "actions": [],
   "balance_after": 65000,
-  "facts": {"f.mins_since_sim_swap": 15, "counterparty.is_new": true,
-            "f.out_count_10m": 0, "f.failed_logins_45m": 2},
-  "explanation": "HOLD by R-ATO-03 (ACCOUNT_TAKEOVER); facts: ..."
+  "facts": {
+    "f.mins_since_sim_swap": 15,
+    "counterparty.is_new": true,
+    "f.out_count_10m": 0,
+    "f.failed_logins_45m": 2
+  },
+  "explanation": "HOLD by R-ATO-03 (ACCOUNT_TAKEOVER)"
 }
 ```
 
-Non-money events always get:
+### Acknowledgement
+
+Successfully processed non-money events receive an acknowledgement.
 
 ```json
-{"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [], "actions": []}
+{
+  "decision": "ACK",
+  "reason_codes": ["NONE"],
+  "matched_rules": [],
+  "actions": []
+}
 ```
 
-## How it works
+### Errors
 
-```
+| Status | Meaning |
+| --- | --- |
+| 400 | Malformed JSON, invalid fields, or invalid event/session/account references |
+| 409 | Duplicate payload mismatch or stale sequence |
+| 422 | Rule compilation failed |
+
+Failed compilation consumes the event sequence and preserves the previous rules. A failed session start retains the initial default.
+
+## Processing model
+
+```text
 POST /decide
-  └─ validation   raw JSON → 400 MALFORMED_JSON / MISSING_FIELD / INVALID_FIELD /
-  │               UNKNOWN_TYPE / UNKNOWN_SESSION / UNKNOWN_ACCOUNT
-  └─ sequencer    per-night lock, reorders by seq, gap timeout, idempotent replays,
-  │               409 PAYLOAD_MISMATCH / STALE_SEQ
-  └─ pipeline     money in → credit
-  │               money out → frozen? → funds? → rule engine → hold capacity → freeze → apply
-  └─ rule engine  compiled AST, strict JSON typing, priority/id order, stop flags
-       ├─ facts      8 built-in facts + 49 table-driven features over the night's history
-       └─ compiler   English rule → local parser or Gemini → validated AST → cache
+  → Validate the event
+  → Sequence within its night and replay duplicates
+  → Compile rules on session start or rules update
+  → Read event facts and night history
+  → Evaluate rules and apply ledger actions
+  → Store the event and response
 ```
 
-Key design choices:
+### Design decisions
 
-- **Single process, single worker, in-memory state.** Each night has its own `asyncio.Lock`; nights never share state.
-- **Raw-body validation.** FastAPI's automatic 422 is bypassed; 422 is reserved for `COMPILATION_FAILED`.
-- **English-rule compiler.** Complete clauses with recognized wording compile locally. For other conditions Gemini matches the wording against the feature catalogue. When the outcome can be read locally, Gemini translates only the condition.
-- **Compile cache.** Rules are cached by `sha256(text)`, so the same text always compiles identically across nights and duplicates.
-- **Table-driven features.** Every feature is one config row computed by one generic function.
+| Area | Behavior |
+| --- | --- |
+| State | One process and one worker, with in-memory state isolated by night |
+| Concurrency | An asyncio lock serializes each night's processing |
+| Compilation | Recognized complete clauses compile locally, with Gemini handling other wording |
+| Cache | Successful compilations are shared by the SHA-256 hash of the rule text |
+| History features | A common computation engine reads the published feature registry |
+| Rule combination | Severity order is DECLINE, HOLD, APPROVE, with unique non-NONE reasons in evaluation order |
+| Validation | Raw-body validation reserves HTTP 422 for compilation failures |
 
-Full design, the feature table and the list of edge cases are in [`BUILD_PLAN.md`](BUILD_PLAN.md).
+The published specification leaves the combination policy for multiple non-stopping matches unspecified. The selected severity and reason policies are isolated in `app/engine/combine.py`.
 
-## Repository layout
+## Tests and verification
+
+Run the automated suite from an environment with dependencies installed.
+
+```bash
+python -m pytest -q
+```
+
+With the local server running, replay the official fixture and run full verification.
+
+```bash
+python scripts/replay.py nights/night0.json --url http://127.0.0.1:8000
+python scripts/verify.py --url http://127.0.0.1:8000 --cold-compiler
+```
+
+Check compiler output against the paraphrase cases using the configured provider.
+
+```bash
+python scripts/compile_check.py tests/paraphrases.json --interval 5
+```
+
+The replay tool sends deliveries in fixture order, submits out-of-order waves concurrently, and compares HTTP status and graded response fields, including every fact value. Explanatory prose is excluded from comparison.
+
+## Repository structure
 
 ```text
 app/
-  main.py  config.py  errors.py  validation.py  session.py
-  sequencer.py  pipeline.py  explain.py
-  engine/    ast.py  evaluator.py  combine.py
-  facts/     history.py  features.py  builtins.py
-  compiler/  catalogue.py  prompt.py  llm.py  resolve.py  check.py  cache.py
-scripts/     replay.py  compile_check.py
-nights/      night0.json  custom_*.json
-tests/       test_evaluator.py  test_features.py  test_paraphrases.py
+  main.py             HTTP entry points
+  config.py           Environment settings
+  validation.py       Event validation
+  sequencer.py        Ordering and duplicate replay
+  session.py          Night and account state
+  pipeline.py         Event processing and ledger actions
+  explain.py          Decision explanations
+  compiler/           Spoken parser, Gemini client, validation, and cache
+  engine/             Rule trees, evaluation, and result combination
+  facts/              History, built-in facts, and feature registry
+scripts/
+  replay.py           Fixture replay and response comparison
+  verify.py           Deployed and local acceptance checks
+  compile_check.py    Rule translation checks
+nights/               Official and custom replay fixtures
+tests/                Automated regression suite
+.env.example          Configuration template
+requirements.txt      Python dependencies
 ```
 
-## Running locally
+## Hosting
 
-Requires Python 3.12+.
+The current deployment uses **Render Free in Oregon (US West)**.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env               # then fill in the LLM settings
+| Setting | Value |
+| --- | --- |
+| Build command | `pip install -r requirements.txt` |
+| Start command | `python -m app` |
+| Health check path | `/health` |
+| Worker count | One |
+| Configuration | Set LLM variables in the host environment |
 
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
-```
+State resides in process memory. A restart clears active nights, and multiple workers would create independent copies of state. Evaluation requires a publicly accessible HTTPS endpoint and availability throughout the evaluation window.
 
-### Environment variables
+## Data and secrets
 
-| Variable | Purpose | Example |
-|---|---|---|
-| `PORT` | Port to listen on (set by most hosts) | `8000` |
-| `LLM_PROVIDER` | Which LLM API the compiler calls | `gemini` |
-| `LLM_MODEL` | Model name | – |
-| `LLM_API_KEY` | API key for the compiler | – |
-| `COMPILE_TIMEOUT_S` | Max time to compile one ruleset; at most 7 s | `7` |
-| `LLM_BASE_URL` | Optional OpenAI-compatible API base override | Leave blank for Gemini |
-| `LLM_REASONING_EFFORT` | Optional model-specific reasoning override | Leave blank for the tested default |
+Customers, accounts, and events are synthetic. Byte City Bank is fictional.
 
-## Testing
-
-```bash
-# unit tests
-pytest -v
-
-# replay a night file and diff every graded field (explanation is ignored)
-python scripts/replay.py nights/night0.json --url http://localhost:8000
-
-# same, against the deployed service
-python scripts/replay.py nights/night0.json --url https://<your-service>
-
-# compile rule texts and print the ASTs
-python scripts/compile_check.py tests/paraphrases.json
-```
-
-`replay.py` sends deliveries in the file's order, fires out-of-order waves concurrently, and compares status, `decision`, `reason_codes`, `matched_rules`, `actions`, `balance_after` and every value in `facts`.
-
-## Deployment
-
-Deploy directly as a Python app on any host that runs a build and a start command.
-
-- **Build command:** `pip install -r requirements.txt`
-- **Start command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`
-- **Python version:** 3.12+, set in the host's settings or its version file.
-- **Environment:** the LLM variables from the table above.
-
-Deployment requirements:
-
-- **Exactly one worker.** All state is in memory.
-- **No sleeping or restarts** during the 48-hour evaluation window (until 12 Dec 2026, 22:00 BST). A restart loses nights in progress.
-- **Public HTTPS URL.** `/health` must answer within 90 s of the grader's first call.
-
-## Notes
-
-- All customers, accounts and events are synthetic; Byte City Bank is fictional.
-- `memo` text is treated as data only, never as instructions, including when it reaches the LLM.
+Memo text and quoted literals are treated as input data during compilation. API keys belong in ignored local environment files or hosting environment settings.
