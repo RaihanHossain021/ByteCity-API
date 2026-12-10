@@ -155,7 +155,15 @@ async def verify(url, skip_night0=False, cold_compiler=False):
             print(diff,flush=True)
         if latencies:
             p99=sorted(latencies)[math.ceil(len(latencies)*.99)-1]
-            print(f"Burst: 3 nights x 30 requests, {len(diffs)} diffs; p99={p99:.3f}s, max={max(latencies):.3f}s",flush=True)
+            print(f"Burst (new connections): 3 nights x 30 requests, {len(diffs)} diffs; p99={p99:.3f}s, max={max(latencies):.3f}s",flush=True)
+        # A second independent set of nights measures cached rules with reused connections.
+        diffs,latencies=await burst(client,prefix+"-steady")
+        failures.extend(diffs)
+        for diff in diffs:
+            print(diff,flush=True)
+        if latencies:
+            p99=sorted(latencies)[math.ceil(len(latencies)*.99)-1]
+            print(f"Burst (reused connections): 3 nights x 30 requests, {len(diffs)} diffs; p99={p99:.3f}s, max={max(latencies):.3f}s",flush=True)
         print(f"Verification: {'PASS' if not failures else 'FAIL'}",flush=True)
     return 1 if failures else 0
 

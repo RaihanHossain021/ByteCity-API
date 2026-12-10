@@ -124,10 +124,12 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 | Variable | Purpose | Example |
 |---|---|---|
 | `PORT` | Port to listen on (set by most hosts) | `8000` |
-| `LLM_PROVIDER` | Which LLM API the compiler calls | `openai` |
+| `LLM_PROVIDER` | Which LLM API the compiler calls | `gemini` |
 | `LLM_MODEL` | Model name | – |
 | `LLM_API_KEY` | API key for the compiler | – |
-| `COMPILE_TIMEOUT_S` | Max time to compile one ruleset | `6` |
+| `COMPILE_TIMEOUT_S` | Max time to compile one ruleset; at most 7 s | `7` |
+| `LLM_BASE_URL` | Optional OpenAI-compatible API base override | Leave blank for Gemini |
+| `LLM_REASONING_EFFORT` | Optional model-specific reasoning override | Leave blank for the tested default |
 
 ## Testing
 

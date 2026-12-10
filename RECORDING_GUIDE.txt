@@ -1,0 +1,155 @@
+NIGHT WATCH — RECORDING OUTLINE AND PROCEDURE
+Target length: 3 to 5 minutes
+Repository: https://github.com/RaihanHossain021/ByteCity-API
+Deployed base URL: https://bytecity-api.onrender.com
+Health endpoint: https://bytecity-api.onrender.com/health
+
+1. PREPARE BEFORE RECORDING
+
+Open two terminal tabs in:
+D:\hackathon 4.1\ByteCity-API
+
+Open these files in VS Code:
+- app/main.py
+- app/sequencer.py
+- app/compiler/cache.py
+- app/compiler/prompt.py
+- app/facts/features.py
+- app/engine/evaluator.py
+- app/pipeline.py
+
+Open the deployed health endpoint in a browser.
+Keep .env and Render's API key values off screen. The example file has blank credentials if configuration needs to be shown.
+
+Run the tests beforehand:
+.\.venv\Scripts\python.exe -m pytest -q
+
+Run live acceptance beforehand:
+.\.venv\Scripts\python.exe scripts/verify.py --url https://bytecity-api.onrender.com --cold-compiler
+
+Read the actual output before recording. Do not say all live checks pass unless this run reports PASS.
+The current local suite has 136 passing tests.
+An earlier live run passed the three uncached rules, Night 0, all custom nights, and the 90-request burst. A subsequent run had one uncached compiler request return 422. Live Gemini has also returned timeouts and 503s during development. Accounting, sequencing, and replay checks passed in those runs. This is a remaining reliability limitation, not a fully resolved acceptance result.
+The latest burst measurements were about 1.0 to 1.8 seconds at p99 including network effects, below the 8-second HTTP deadline but above the build plan's sub-second target.
+
+Start your recorder using your preferred screen recorder, select the editor/browser/terminal area, and check microphone audio. Hide unrelated tabs and notifications. Make a short audio test first.
+
+2. TIMED NARRATION AND SCREEN WALKTHROUGH
+
+00:00–00:25 — INTRODUCTION
+Screen: the deployed /health URL returning {"status":"ok"}.
+
+Suggested narration:
+"This is Night Watch, our real-time banking fraud rule engine. It exposes GET /health and POST /decide. It receives a simulated banking night, maintains balances and history, translates the risk desk's English rules into executable conditions, and returns a synchronous decision for every event."
+
+00:25–01:00 — REQUEST FLOW AND NIGHT ISOLATION
+Screen: app/main.py, then app/session.py if useful.
+
+Suggested narration:
+"Requests are read as raw JSON so validation errors use the specified error codes. Each session has its own accounts, rules, history and sequencer. Sessions do not share banking state. Valid events pass through their session's sequencer before reaching the ledger pipeline."
+
+Mention:
+- Missing or invalid required fields return 400 without consuming the sequence.
+- A ruleset that cannot be compiled returns a stored 422.
+- Exactly one process and worker are used because state is in memory.
+
+01:00–01:40 — ORDERING, DUPLICATES AND LOST EVENTS
+Screen: app/sequencer.py.
+
+Suggested narration:
+"Sequence numbers define the processing order. Events that arrive early are buffered. Duplicate deliveries share the same future while waiting and receive the original stored response after processing. A changed payload for an existing sequence returns PAYLOAD_MISMATCH. If a sequence never arrives, a gap deadline allows the night to continue. A later delivery of a skipped sequence returns STALE_SEQ."
+
+Point to:
+- submit(): payload comparison and shared futures.
+- _run(): ordered processing and the gap deadline.
+- Shielding: cancellation of one waiting request does not cancel shared work.
+
+01:40–02:25 — ENGLISH RULES AND FACTS
+Screen: app/compiler/prompt.py, app/compiler/cache.py, app/facts/features.py.
+
+Suggested narration:
+"The compiler maps spoken rule meanings to the published facts and features, then validates the resulting AST. Compilations are cached by the hash of the text and identical in-flight requests are shared. Undefined features remain missing rather than being invented. All 49 history features are rows in one registry, so a single computation routine handles their keys, filters, windows and whether the current event counts."
+
+Explain briefly:
+- History includes processed events from before a rule update.
+- Disabled rules are skipped.
+- Unknown or inapplicable facts read as missing.
+- The evaluator distinguishes booleans from numbers.
+- contains_any uses Unicode NFC and lowercase normalization.
+- Compilation has a maximum 7-second budget to leave room within the 8-second HTTP limit.
+- The Gemini provider can still time out or return an availability error; the service then follows the defined 422 behavior.
+
+02:25–03:10 — LEDGER AND BANK MECHANICS
+Screen: app/pipeline.py.
+
+Suggested narration:
+"The pipeline credits incoming money first. For outgoing money, it checks frozen accounts and funds before evaluating rules. It then applies hold capacity, any freeze action, and the final money effect. Approval debits the sender. A hold reserves funds. A FRAUD verdict releases a reservation; LEGIT captures it. Internal transfers credit the receiver only on approval or after a legitimate held transfer is captured."
+
+Also mention:
+- Money can still arrive in a frozen account.
+- Resolving a hold does not return that hour's analyst capacity.
+- A FRAUD verdict on a processed transfer marks the payee as confirmed fraud.
+- Rule combination uses severity order and unique non-NONE reasons; these policies are isolated because multi-match combination is not explicitly stated in the specification.
+
+03:10–04:15 — SHOW TEST EVIDENCE
+Screen: terminal.
+
+Run:
+.\.venv\Scripts\python.exe -m pytest -q
+
+Suggested narration:
+"The automated suite checks validation, strict rule operators, all published features, gap handling, duplicate requests, ledger effects, holds, freeze behavior and concurrent withdrawals."
+
+Then show the live verification output you generated before recording, or run:
+.\.venv\Scripts\python.exe scripts/verify.py --url https://bytecity-api.onrender.com --cold-compiler
+
+Explain:
+"Night 0 uses the official expected responses. The custom nights cover internal credits, capacity and reservations, rule updates, out-of-order delivery and stale events. The burst test checks three isolated nights with 30 concurrent withdrawals each, verifies balances and duplicates, and reports latency."
+
+Report the actual PASS/FAIL and latency values on screen. If a compiler request returns 422, describe the provider timeout rather than claiming a clean end-to-end pass.
+
+Optional compiler demonstration if time permits:
+.\.venv\Scripts\python.exe scripts/compile_check.py tests/paraphrases.json --interval 5
+
+This checks 14 translations, including the published rules, type mismatches, missing values, negation, undefined windows, Unicode text and empty groups. The interval spaces diagnostic requests to respect provider quotas. It does not slow banking requests.
+
+04:15–04:40 — DEPLOYMENT AND CLOSE
+Screen: health endpoint or repository overview.
+
+Suggested narration:
+"The service is deployed on Render and listens on the supplied PORT using one worker. Banking state is held in memory, so restarts and redeploys lose active nights. The remaining operational requirement is sufficient Gemini capacity and reliable compilation within the request deadline. The repository includes the implementation, regression fixtures and repeatable verification commands."
+
+End the recording after the final sentence.
+
+3. RECORDING CHECKLIST
+
+- Keep the final recording between 3 and 5 minutes.
+- Make code readable with an appropriate editor zoom.
+- Explain the behavior; do not read every line.
+- Include the public health response and real test output.
+- State the remaining Gemini reliability issue accurately.
+- Do not expose API keys or other credentials.
+- Watch the exported video once to verify audio, text clarity and the full ending.
+
+4. SUBMISSION PROCEDURE
+
+You said you will record and submit.
+
+Use this base URL:
+https://bytecity-api.onrender.com
+
+Use this repository URL:
+https://github.com/RaihanHossain021/ByteCity-API
+
+Upload the video to the destination required by the official submission form. Check that organizers can access the video and the private repository using the access procedure in the participant guidelines. Do not make the repository public unless that is required or you choose to do so.
+
+Before submitting:
+1. Confirm /health returns HTTP 200 and {"status":"ok"}.
+2. Run the live verifier and review any failures.
+3. Confirm Render has LLM_PROVIDER=gemini, the tested LLM_MODEL, LLM_API_KEY, and COMPILE_TIMEOUT_S=7 if you set that variable explicitly.
+4. Ensure the hosting instance stays running throughout evaluation. A restart loses session state.
+5. Disable automatic deploys when you are ready to freeze the service.
+6. Follow the official deadline and submission instructions.
+7. Save the form's submission confirmation.
+
+No video has been recorded or form submitted by the assistant.
