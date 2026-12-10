@@ -1,5 +1,46 @@
 # Night Watch — Real-Time Fraud Rule Engine
 
+## Judges: how to check the deployed API
+
+**Base URL:** https://bytecity-api.onrender.com
+
+This service exposes an API with no homepage. Opening the base URL at `/`
+returns HTTP 404 with `{"detail":"Not Found"}`; that response is expected.
+
+1. Open **[GET /health](https://bytecity-api.onrender.com/health)**. A healthy
+   service returns HTTP **200** and `{"status":"ok"}`.
+2. Open **[interactive API documentation](https://bytecity-api.onrender.com/docs)**
+   to inspect the available endpoints.
+3. Send banking events as **POST** requests with a JSON body to
+   `https://bytecity-api.onrender.com/decide`. Opening `/decide` in a browser sends
+   GET and returns **405 Method Not Allowed**. Start each night with a valid
+   `SESSION_START`; its `config.rules` contains the initial English ruleset.
+   `/decide` reads raw JSON, so Swagger does not provide an event-body form;
+   use the replay tool, curl, or another HTTP client to send events.
+
+Quick health check:
+
+```bash
+curl -i https://bytecity-api.onrender.com/health
+```
+
+From a local checkout with dependencies installed, run the official practice night:
+
+```bash
+python scripts/replay.py nights/night0.json --url https://bytecity-api.onrender.com
+```
+
+For official and custom nights, fresh uncached rules, and concurrent balance checks:
+
+```bash
+python scripts/verify.py --url https://bytecity-api.onrender.com --cold-compiler
+```
+
+The verifier uses fresh session IDs and reports differences with a nonzero exit
+code on failure. Gemini availability is required for English-rule compilation;
+provider timeouts can return `422 {"error":"COMPILATION_FAILED"}` even while
+`/health` is healthy. Intermittent compilation failures remain a known limitation.
+
 Byte City Bank's real-time rule engine for the **RUET CSE Fest 2K27 Byte City AI Hackathon (Mission 01: Night Watch)**.
 
 The service receives every event of a simulated banking night, puts the events back in order, keeps each account's ledger, compiles the risk desk's rules from plain English, evaluates them, and answers every event synchronously.
